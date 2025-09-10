@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Farm Task Planner — Calendar</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .task-dot { width: 8px; height: 8px; border-radius: 999px; background: #f59e0b; margin: 4px auto 0; border: 2px solid white; }
+    .task-item.completed .task-name { text-decoration: line-through; color: #94a3b8; } 
+  </style>
+</head>
+<body class="antialiased bg-slate-100 dark:bg-slate-900 text-slate-900 dark:text-slate-100 min-h-screen">
+
+  <div class="max-w-5xl mx-auto p-6">
+    <header class="mb-6 flex items-center justify-between">
+      <div>
+        <h1 class="text-3xl font-bold text-green-700 dark:text-green-400">Farm Task Planner</h1>
+        <p class="text-sm text-slate-600 dark:text-slate-400">Offline-friendly calendar + tasks (LocalStorage)</p>
+        <button id="clear-all-tasks" class="text-xs text-red-500 hover:underline mt-2">Clear all saved tasks</button>
+      </div>
+      <div class="flex items-center space-x-4">
+        <div id="avatar" class="w-10 h-10 rounded-full bg-green-600 text-white flex items-center justify-center font-bold text-lg cursor-default"></div>
+        <button id="logoutBtn" class="px-3 py-1 rounded bg-red-600 text-white hover:bg-red-700">Logout</button>
+      </div>
+    </header>
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <!-- Calendar -->
+      <div class="md:col-span-2 bg-white dark:bg-slate-800 rounded-xl p-4 shadow">
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center space-x-2">
+            <button id="prev-month" title="Previous month" class="p-2 rounded hover:bg-slate-200 dark:hover:bg-slate-700">‹</button>
+            <h2 id="month-year" class="text-lg font-semibold"></h2>
+            <button id="next-month" title="Next month" class="p-2 rounded hover:bg-slate-200 dark:hover:bg-slate-700">›</button>
+          </div>
+          <div class="flex items-center space-x-2">
+            <button id="today-btn" class="px-3 py-1 rounded bg-blue-500 text-white hover:bg-blue-600">Today</button>
+            <button id="add-btn" class="px-3 py-1 rounded bg-green-600 text-white hover:bg-green-700">Add Task</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-7 text-center text-sm font-medium text-slate-500 dark:text-slate-300 mb-2">
+          <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
+        </div>
+
+        <div id="calendar" class="grid grid-cols-7 gap-2"></div>
+      </div>
+
+      <!-- Task list -->
+      <div class="bg-white dark:bg-slate-800 rounded-xl p-4 shadow">
+        <h3 class="text-lg font-semibold mb-2">Tasks on <span id="selected-label"></span></h3>
+        <div id="task-list" class="space-y-2 max-h-[60vh] overflow-y-auto pb-2"></div>
+        <div id="empty-note" class="text-sm text-slate-500 mt-4">Select a date on the calendar or click "Add Task".</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Task Modal -->
+  <div id="modal" class="fixed inset-0 hidden items-center justify-center bg-black/40 p-4 z-50">
+    <div class="bg-white dark:bg-slate-800 rounded-xl p-5 w-full max-w-md shadow-lg">
+      <h3 id="modal-title" class="text-xl font-semibold mb-3">Add Task</h3>
+      <form id="task-form" class="space-y-3">
+        <input type="hidden" id="task-id" />
+        <div>
+          <label class="text-sm block mb-1">Task name</label>
+          <input id="task-name" required class="w-full px-3 py-2 rounded border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700" placeholder="e.g., Check crops for pests" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-sm block mb-1">Date</label>
+            <input id="task-date" type="date" required class="w-full px-3 py-2 rounded border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700" />
+          </div>
+          <div>
+            <label class="text-sm block mb-1">Time (optional)</label>
+            <input id="task-time" type="time" class="w-full px-3 py-2 rounded border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700" />
+          </div>
+        </div>
+        <div>
+          <label class="text-sm block mb-1">Recurrence</label>
+          <select id="task-recurrence" class="w-full px-3 py-2 rounded border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700">
+            <option value="none">Does not repeat</option>
+            <option value="daily">Daily</option>
+            <option value="weekly">Weekly</option>
+          </select>
+        </div>
+
+        <div class="flex justify-end space-x-2 pt-2">
+          <button type="button" id="cancel" class="px-4 py-2 rounded bg-slate-200 dark:bg-slate-700">Cancel</button>
+          <button class="px-4 py-2 rounded bg-green-600 text-white" type="submit">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Confirm Modal -->
+  <div id="confirm" class="fixed inset-0 hidden items-center justify-center bg-black/40 p-4 z-50">
+    <div class="bg-white dark:bg-slate-800 rounded-xl p-5 w-full max-w-sm shadow-lg">
+      <h3 id="confirm-title" class="text-lg font-semibold mb-2">Delete task?</h3>
+      <p id="confirm-text" class="text-sm text-slate-600 dark:text-slate-400 mb-4">This will remove the task (or this occurrence for recurring tasks).</p>
+      <div class="flex justify-end gap-2">
+        <button id="confirm-cancel" class="px-3 py-2 rounded bg-slate-200 dark:bg-slate-700">Cancel</button>
+        <button id="confirm-delete" class="px-3 py-2 rounded bg-red-600 text-white">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-black text-white px-4 py-2 rounded hidden z-60"></div>
+
+<script>
+(() => {
+  const state = {
+    navDate: new Date(),
+    selectedDate: new Date(),
+    tasks: [],
+    exceptions: [],
+    pendingSync: []
+  };
+
+  // Avatar and logout
+  const avatarEl = document.getElementById("avatar");
+  const logoutBtn = document.getElementById("logoutBtn");
+/*  const userName = localStorage.getItem("login-email") ||"u" ;
+  avatarEl.textContent = userName.charAt(0).toUpperCase();*/
+// ...existing code...
+const currentUser = JSON.parse(sessionStorage.getItem("currentUser") || "{}");
+const userName = currentUser.email ? currentUser.email.charAt(0).toUpperCase() : "";
+avatarEl.textContent = userName;
+// ...existing code...
+
+  // ...existing code...
+logoutBtn.addEventListener("click", () => {
+  sessionStorage.removeItem("isLoggedIn");
+  sessionStorage.removeItem("currentUser");
+  window.location.href = "sign.html";
+});
+// ...existing code...
+
+  const calendarEl = document.getElementById('calendar');
+  const monthYearEl = document.getElementById('month-year');
+  const selectedLabel = document.getElementById('selected-label');
+  const taskListEl = document.getElementById('task-list');
+  const emptyNoteEl = document.getElementById('empty-note');
+  const prevBtn = document.getElementById('prev-month');
+  const nextBtn = document.getElementById('next-month');
+  const todayBtn = document.getElementById('today-btn');
+  const addBtn = document.getElementById('add-btn');
+  const clearAllBtn = document.getElementById('clear-all-tasks');
+
+  const modal = document.getElementById('modal');
+  const taskForm = document.getElementById('task-form');
+  const modalTitle = document.getElementById('modal-title');
+  const taskIdInput = document.getElementById('task-id');
+  const taskNameInput = document.getElementById('task-name');
+  const taskDateInput = document.getElementById('task-date');
+  const taskTimeInput = document.getElementById('task-time');
+  const taskRecurrenceInput = document.getElementById('task-recurrence');
+  const cancelBtn = document.getElementById('cancel');
+
+  const confirmModal = document.getElementById('confirm');
+  const confirmTitleEl = document.getElementById('confirm-title');
+  const confirmTextEl = document.getElementById('confirm-text');
+  const confirmCancelBtn = document.getElementById('confirm-cancel');
+  const confirmDeleteBtn = document.getElementById('confirm-delete');
+
+  let confirmCallback = null;
+
+  function formatDateLocal(date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  }
+
+  function loadData() {
+    state.tasks = JSON.parse(localStorage.getItem('farmTasks') || '[]');
+    state.exceptions = JSON.parse(localStorage.getItem('farmTaskExceptions') || '[]');
+  }
+  function saveData() {
+    localStorage.setItem('farmTasks', JSON.stringify(state.tasks));
+    localStorage.setItem('farmTaskExceptions', JSON.stringify(state.exceptions));
+  }
+
+  function renderCalendar() {
+    const year = state.navDate.getFullYear();
+    const month = state.navDate.getMonth();
+    monthYearEl.textContent = state.navDate.toLocaleDateString('default', { month: 'long', year: 'numeric' });
+
+    const firstDay = new Date(year, month, 1);
+    const lastDay = new Date(year, month + 1, 0);
+
+    const blanks = firstDay.getDay();
+    const totalDays = lastDay.getDate();
+
+    calendarEl.innerHTML = '';
+
+    for (let i = 0; i < blanks; i++) {
+      calendarEl.appendChild(document.createElement('div'));
+    }
+
+    for (let d = 1; d <= totalDays; d++) {
+      const cellDate = new Date(year, month, d);
+      cellDate.setHours(0,0,0,0);
+
+      const cell = document.createElement('div');
+      cell.className = "relative p-2 rounded cursor-pointer hover:bg-slate-200 dark:hover:bg-slate-700 text-center";
+
+      if (formatDateLocal(cellDate) === formatDateLocal(new Date())) {
+        cell.classList.add("bg-blue-100","dark:bg-blue-900");
+      }
+      if (formatDateLocal(cellDate) === formatDateLocal(state.selectedDate)) {
+        cell.classList.add("ring","ring-blue-500");
+      }
+
+      cell.innerHTML = `<div class="text-sm">${d}</div>`;
+      const dayTasks = getTasksForDate(cellDate);
+      if (dayTasks.length > 0) {
+        const dot = document.createElement("div");
+        dot.className = "task-dot";
+        cell.appendChild(dot);
+      }
+
+      cell.addEventListener("click", () => {
+        state.selectedDate = cellDate;
+        renderAll();
+      });
+      calendarEl.appendChild(cell);
+    }
+  }
+
+  function getTasksForDate(date) {
+    const day = date.getDay();
+    const dateStr = formatDateLocal(date);
+    let list = [];
+
+    state.tasks.forEach(t => {
+      if (t.recurrence === "none") {
+        if (t.date === dateStr) list.push({...t});
+      } else if (t.recurrence === "daily") {
+        if (!state.exceptions.find(e => e.taskId === t.id && e.date === dateStr))
+          list.push({...t, date: dateStr});
+      } else if (t.recurrence === "weekly") {
+        const start = new Date(t.date);
+        if (start <= date && day === new Date(t.date).getDay()) {
+          if (!state.exceptions.find(e => e.taskId === t.id && e.date === dateStr))
+            list.push({...t, date: dateStr});
+        }
+      }
+    });
+    return list;
+  }
+
+  function renderTasksForSelectedDate() {
+    const dateStr = formatDateLocal(state.selectedDate);
+    selectedLabel.textContent = state.selectedDate.toDateString();
+    const tasks = getTasksForDate(state.selectedDate);
+
+    taskListEl.innerHTML = "";
+    if (tasks.length === 0) {
+      emptyNoteEl.style.display = "block";
+      return;
+    }
+    emptyNoteEl.style.display = "none";
+
+    tasks.forEach(t => {
+      const item = document.createElement("div");
+      item.className = "task-item flex items-center justify-between p-2 rounded border border-slate-200 dark:border-slate-700";
+      if (t.status === "completed") item.classList.add("completed");
+
+      item.innerHTML = `
+        <div>
+          <input type="checkbox" class="mr-2" ${t.status==="completed"?"checked":""} />
+          <span class="task-name">${t.name}</span>
+          ${t.time?`<span class="text-xs text-slate-500 ml-2">${t.time}</span>`:""}
+          ${t.recurrence!=="none"?`<span class="text-xs text-blue-500 ml-2">(${t.recurrence})</span>`:""}
+        </div>
+        <div class="space-x-2">
+          <button class="edit px-2 py-1 text-xs rounded bg-yellow-400">Edit</button>
+          <button class="delete px-2 py-1 text-xs rounded bg-red-500 text-white">Del</button>
+        </div>
+      `;
+
+      const checkbox = item.querySelector("input");
+      checkbox.addEventListener("change", () => {
+        t.status = checkbox.checked ? "completed" : "pending";
+        const idx = state.tasks.findIndex(ts => ts.id === t.id);
+        if (idx !== -1) state.tasks[idx].status = t.status;
+        saveData();
+        renderAll();
+      });
+
+      item.querySelector(".edit").addEventListener("click", () => openModal(t));
+      item.querySelector(".delete").addEventListener("click", () => {
+        openConfirm(
+            "Delete task?",
+            `This will remove "${t.name}" (or this occurrence for recurring tasks).`,
+            () => {
+                if (t.recurrence === "none") {
+                    state.tasks = state.tasks.filter(task => task.id !== t.id);
+                } else {
+                    state.exceptions.push({ taskId: t.id, date: t.date });
+                }
+                saveData();
+                renderAll();
+            }
+        );
+      });
+
+      taskListEl.appendChild(item);
+    });
+  }
+
+  function openModal(task=null) {
+    modal.style.display="flex";
+    if (task) {
+      modalTitle.textContent="Edit Task";
+      taskIdInput.value=task.id;
+      taskNameInput.value=task.name;
+      taskDateInput.value=task.date;
+      taskTimeInput.value=task.time||"";
+      taskRecurrenceInput.value=task.recurrence;
+    } else {
+      modalTitle.textContent="Add Task";
+      taskIdInput.value="";
+      taskNameInput.value="";
+      taskDateInput.value=formatDateLocal(state.selectedDate);
+      taskTimeInput.value="";
+      taskRecurrenceInput.value="none";
+    }
+  }
+  function closeModal(){ modal.style.display="none"; }
+  
+  function openConfirm(title, text, onConfirm) {
+      confirmTitleEl.textContent = title;
+      confirmTextEl.textContent = text;
+      confirmCallback = onConfirm;
+      confirmModal.style.display = "flex";
+  }
+  function closeConfirm() {
+      confirmModal.style.display = "none";
+      confirmCallback = null;
+  }
+
+  taskForm.addEventListener("submit", e => {
+    e.preventDefault();
+    const id=taskIdInput.value || Date.now().toString();
+    const t={
+      id,
+      name: taskNameInput.value,
+      date: taskDateInput.value,
+      time: taskTimeInput.value,
+      recurrence: taskRecurrenceInput.value,
+      status:"pending"
+    };
+    const idx = state.tasks.findIndex(ts => ts.id===id);
+    if(idx===-1) state.tasks.push(t); else state.tasks[idx]=t;
+    saveData(); closeModal(); renderAll();
+  });
+  cancelBtn.onclick=closeModal;
+
+  confirmCancelBtn.onclick = closeConfirm;
+  confirmDeleteBtn.onclick = () => {
+      if (confirmCallback) {
+          confirmCallback();
+      }
+      closeConfirm();
+  };
+
+  prevBtn.onclick=()=>{ state.navDate.setMonth(state.navDate.getMonth()-1); renderAll(); };
+  nextBtn.onclick=()=>{ state.navDate.setMonth(state.navDate.getMonth()+1); renderAll(); };
+  todayBtn.onclick=()=>{ state.navDate=new Date(); state.selectedDate=new Date(); renderAll(); };
+  addBtn.onclick=()=>openModal();
+  clearAllBtn.onclick = () => {
+      openConfirm(
+          "Clear All Tasks?",
+          "This will permanently delete all tasks saved in your browser. This action cannot be undone.",
+          () => {
+              localStorage.removeItem('farmTasks');
+              localStorage.removeItem('farmTaskExceptions');
+              state.tasks = [];
+              state.exceptions = [];
+              saveData();
+              renderAll();
+          }
+      );
+  };
+  
+  function renderAll() {
+    renderCalendar();
+    renderTasksForSelectedDate();
+  }
+
+  function init(){ loadData(); renderAll(); }
+  init();
+
+})();
+</script>
+</body>
+</html>
